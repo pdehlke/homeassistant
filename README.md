@@ -615,6 +615,19 @@ Notes, planning, and specs for my Home Assistant buildout.
   the still-unanswered questions (wife's phone platform, and whether "native" needs more than a
   PWA can give) it's waiting to resume from. Tracked as issue #13.
 
+### Kiosk Satellite
+
+- [kiosk-satellite-dashboard.md](docs/kiosk-satellite/kiosk-satellite-dashboard.md)
+
+  The `dashboard-kiosk` wall-tablet dashboard, a replica of the r/homeassistant "Kiosk Satellite
+  Custom Dashboard" post built as one custom card plus a matching theme. Records what the post
+  specified, where this house forced a difference (two Lennox zones, Crestron audio per room, no
+  cameras), why native Lovelace cards, an iframe page and the Homie fork were rejected, the theme
+  comparison, deployment, live verification and open items. Also covers the later additions: the
+  Bladerunner font, scenes and A/V, TV, Irrigation and NAS pages ported from Homie's chips, the
+  Clock-style weather card with AQI, the power card that replaced a template lock, the sidebar fit
+  rules, and the idle screen saver and why it first failed to wake on the TSW-1060.
+
 ### Cloud and Remote Access
 
 - [nabucasa-remote-ui-dns-fragility.md](docs/nabucasa-remote-access/nabucasa-remote-ui-dns-fragility.md)
