@@ -871,3 +871,30 @@ none of them changed.
 The same day pde added the Powder Room light, `light.dining_room_powder`, to the group, which now
 has thirteen members. That is the only powder load on the instance. The change was confirmed by
 reading the group's members back, without switching any lights.
+
+## Fourteenth pass: the Clock corner lamp joins Dinner and Visitors (2026-12-01)
+
+A new Third Reality plug (model 3RSP02028BZ) was paired in the Living Room and named "Clock corner
+lamp". Like the four earlier plug lamps, it got a Switch-as-X helper, so it is
+`light.living_room_clock_corner_lamp` in front of a hidden `switch.third_reality_inc_3rsp02028bz`.
+pde asked for it in the Dinner and Visitors bubbles and in `scene.dinner_lights`.
+
+- Dinner: added to the `light.dinner_lights` group, which now has fourteen members. The bubble and
+  `script.scene_dinner` both act through the group, so neither needed its own change.
+- Visitors: added to the `light.turn_on` target in `script.scene_visitors` and to the bubble's
+  `entities`, which now has 33. Since Homie v5 the live chip configuration is stored by the
+  integration, so the bubble change was a `homie_dashboard/set_config` save. A read-back confirmed it
+  differs from the previous configuration by that one entity. The fork's `config/config.js` and its
+  Visitors count test were updated to match, and no deploy was needed.
+- `scene.dinner_lights`: added as the switch, set on, because the scene holds every other plug lamp
+  by its switch rather than its light.
+
+The lamp is not on the Lights chip. pde asked only for the scenes.
+
+Verified live by switching the light off and back on and reading each state back. Neither script was
+run, so their Harmony and music steps were not exercised. Neither changed.
+
+The same day, two plugs damaged by a power surge, Reading Nook and Kitchen Counter Lamp, were
+replaced with the same 3RSP02028BZ model. Each new switch was renamed to its predecessor's entity ID
+and its Switch-as-X helper recreated under the old light ID, so every list above kept its existing
+entries.
