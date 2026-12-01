@@ -72,7 +72,9 @@ shortcuts will need a key such as `KEY_HDMI1` tested by eye.
 
 **Wake-on-LAN works, so the power button ships.** pde confirmed it on 2026-10-02 and it was
 re-measured here. The Harmony infrared fallback the PRD describes was never needed and was not
-explored.
+explored. At the time the integration sent the Wake-on-LAN packet itself. It no longer does, and
+power-on now runs through an automation; see
+[Power-on after implicit Wake-on-LAN was removed](#power-on-after-implicit-wake-on-lan-was-removed-2026-12-01).
 
 One more finding, about what not to do. The set has its own HTTP API on port 8001. Reading
 `/api/v2/` returned device information, but querying `/api/v2/applications/<id>` for a run of app
@@ -175,6 +177,55 @@ Live, at `20261004.1`, in a browser at 1280x800 loading the deployed file:
 The live files were checked byte-identical to the working copy by the fork's `doctor.py`. Host
 backups are `config.js.bak-20261004-082430`, `homie-custom.js.bak-20261004-082430` and
 `homie-dashboard.html.bak-20261004-082430`.
+
+## Power-on after implicit Wake-on-LAN was removed (2026-12-01)
+
+On 2026-12-01 the power button failed in both Homie and the Kiosk Satellite dashboard with "TV power
+failed". Neither dashboard had changed. Home Assistant was rejecting the call, and its log read
+"Entity media_player.living_room_tv does not support action media_player.turn_on". The entity's
+`supported_features` was 24381, which has turn-off (256) but not turn-on (128).
+
+The instance was on 2026.11.1. In that release's Samsung TV integration
+([`entity.py`](https://github.com/home-assistant/core/blob/2026.11.1/homeassistant/components/samsungtv/entity.py),
+[`media_player.py`](https://github.com/home-assistant/core/blob/2026.11.1/homeassistant/components/samsungtv/media_player.py)),
+`async_turn_on` runs an automation attached to the integration's `samsungtv.turn_on` trigger and
+otherwise raises, and the turn-on feature is advertised only while such an automation exists. The
+Wake-on-LAN fallback that used the MAC address stored in the config entry is gone, although the MAC
+is still stored. Home Assistant had warned: a `deprecated_implicit_wake_on_lan` repair issue had
+been open since 2026-10-02, two days before this chip was verified with the old behaviour. The
+official [integration page](https://www.home-assistant.io/integrations/samsungtv) still described
+the old behaviour on 2026-12-01, so the source was the reliable account. Which release removed it
+was not established; Home Assistant last restarted on 2026-11-27, and the version before that was
+not checked.
+
+The fix is the one the
+[trigger's documentation](https://www.home-assistant.io/triggers/samsungtv.turn_on/) gives:
+
+- A Wake on LAN config entry for the TV's Wi-Fi MAC address, which is the one the Samsung config
+  entry holds. Loading the integration is what registers `wake_on_lan.send_magic_packet`, so no YAML
+  or restart was needed. The entry also adds a button entity that nothing uses.
+- An automation, `automation.living_room_tv_wake_on_turn_on_request`: trigger `samsungtv.turn_on` on
+  the TV's device, action `wake_on_lan.send_magic_packet` with that MAC address.
+
+Neither dashboard changed. Both still call `media_player.turn_on` on the Samsung entity, which now
+runs the automation.
+
+Verified live: with the automation in place `supported_features` became 24509, the extra 128 being
+turn-on. A `media_player.turn_on` call fired the automation at 08:13:56 and the set reported `on` at
+08:13:59. A `media_player.turn_off` then returned it to `off`, the state it was in before the test.
+The dashboard buttons themselves were not pressed, since they make the same call.
+
+Options rejected:
+
+| Option | Why rejected |
+| --- | --- |
+| Point both dashboards at `wake_on_lan.send_magic_packet` directly | Two code changes and deploys to work around one integration change, and `media_player.turn_on` from anything else (voice, other automations) would still fail. |
+| The Harmony infrared fallback from the PRD | It would make the screen's power depend on the hub again, which the Samsung section exists to avoid. Wake-on-LAN still works when it is sent. |
+| Press the Wake on LAN button entity from the automation | It sends the same packet as the action, through one more indirection. |
+
+The set is on Wi-Fi and wakes only while its own network-wake setting is on. If a TV update or
+reset turns that off, the automation still runs and the call still succeeds, but the set stays off
+and the button reports "TV did not respond" after 30 seconds instead of failing at once.
 
 ## Notes for later
 
