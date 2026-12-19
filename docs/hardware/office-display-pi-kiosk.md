@@ -7,12 +7,14 @@ repo. This document is the replacement. The card has since kept failing every co
 on 2026-11-06 the procedure was turned into a ready-to-flash image that configures itself on first
 boot and runs with its root filesystem on a RAM overlay.
 
-**Status: image built and checked offline, not yet booted.** The manual procedure was assembled
-on 2026-10-09 from Raspberry Pi's documentation and this instance's live configuration, and pde
-confirmed its autostart line at the display. The image was built on 2026-11-06 from the
-`2026-10-06` Raspberry Pi OS (Trixie) desktop release. Its configuration was validated against
-that image's own cloud-init schema and netplan, as described under "How the image was checked".
-Nobody has flashed it to a card and booted it yet. The "Still open" section lists what remains.
+**Status: image booted and in service.** The manual procedure was assembled on 2026-10-09 from
+Raspberry Pi's documentation and this instance's live configuration, and pde confirmed its autostart
+line at the display. The image was built on 2026-11-06 from the `2026-10-06` Raspberry Pi OS
+(Trixie) desktop release, validated offline as described under "How the image was checked", and
+first booted on 2026-11-06, judging by the timestamp that boot left on the card. On 2026-12-19 the
+autostart line was changed to wait for network time, because the display was booting with a clock
+six weeks slow and failing TLS. See "The clock at boot". The "Still open" section lists what
+remains.
 
 ## What the display needs
 
@@ -34,9 +36,9 @@ on any other address shows a login screen on a panel with no keyboard.
 
 The build lives outside this repo, in the private
 [pdehlke/office-display-image](https://github.com/pdehlke/office-display-image) repository, cloned
-at `~/src/office-display-image/` on pde's laptop. It is kept separate because this repo takes no
-deployable configuration and the finished image contains the Wi-Fi password. That repository
-holds:
+at `~/src/github.com/pdehlke/office-display-image/` on pde's laptop. It is kept separate because
+this repo takes no deployable configuration and the finished image contains the Wi-Fi password. That
+repository holds:
 
 | File | What it is |
 | --- | --- |
@@ -54,7 +56,7 @@ can download the stock image again and rebuild the output from it.
 through an agent, so the Wi-Fi password never lands in a transcript:
 
 ```sh
-cd ~/src/office-display-image
+cd ~/src/github.com/pdehlke/office-display-image
 export KIOSK_SSH_PUBKEY="ssh-ed25519 AAAA..."   # one line, e.g. from `ssh-add -L`
 export KIOSK_WIFI_SSID="..."
 export KIOSK_WIFI_PSK="..."
@@ -111,7 +113,7 @@ Two parts of that are less obvious than they look:
 
 ### The user-data
 
-This is `user-data.template` as of 2026-11-06. `@KIOSK_SSH_PUBKEY@` is the only placeholder.
+This is `user-data.template` as of 2026-12-19. `@KIOSK_SSH_PUBKEY@` is the only placeholder.
 
 ```yaml
 #cloud-config
@@ -144,12 +146,15 @@ packages:
 
 write_files:
   # Deferred so it is written after the kiosk user exists.
+  # Chromium waits up to two minutes for NTP. With no RTC battery and root on an overlay, every
+  # boot starts the clock at the first-boot date, and a page loaded before the sync fails TLS and
+  # is never retried.
   - path: /home/kiosk/.config/labwc/autostart
     owner: kiosk:kiosk
     permissions: '0644'
     defer: true
     content: |
-      chromium https://hass.ehlke.net/dashboard-clock/0 --kiosk --force-device-scale-factor=2 --noerrdialogs --disable-infobars --no-first-run --enable-features=OverlayScrollbar --start-maximized --password-store=basic &
+      sh -c 'for i in $(seq 120); do [ "$(timedatectl show -p NTPSynchronized --value)" = yes ] && break; sleep 1; done; exec chromium https://hass.ehlke.net/dashboard-clock/0 --kiosk --force-device-scale-factor=2 --noerrdialogs --disable-infobars --no-first-run --enable-features=OverlayScrollbar --start-maximized --password-store=basic' &
 
   - path: /usr/local/bin/office-display-power
     permissions: '0755'
@@ -226,6 +231,11 @@ That flag was added on reasoning, not observation, and has not been seen working
 The trailing `&` matters. The autostart file is a shell script run by the compositor, and a
 foreground Chromium would hold it open.
 
+Since 2026-12-19 the line is wrapped in `sh -c`. The wrapper polls
+`timedatectl show -p NTPSynchronized` once a second for up to two minutes, then `exec`s Chromium
+whether or not the clock has synced. "The clock at boot" explains why. The two-minute cap means a
+Pi with no internet still shows something, even if that something is a certificate error.
+
 ### The overlay file system
 
 `raspi-config`'s overlay option prepends `overlayroot=tmpfs` to `cmdline.txt`. From the next boot
@@ -261,6 +271,52 @@ hardcode `wayland-0` or `wayland-1`. The configuration documentation's own examp
 Cron jobs are fixed times, not a state. A Pi that boots between 18:00 and 05:00, after a power
 cut for instance, shows the dashboard until the next 18:00. Nothing turns the panel off at boot
 during the off hours.
+
+### The clock at boot
+
+On 2026-12-19 pde found the display booting with its clock more than a month slow and Chromium
+unable to connect to Home Assistant over HTTPS. A certificate checked against the wrong date looks
+invalid, so the TLS handshake fails, and Chromium does not retry the page after the clock is
+corrected.
+
+The slow clock comes from two things together:
+
+- **The Pi 5's RTC has no battery**, so it keeps time only while the Pi has power. A soft reboot
+  keeps the time, read back from the kernel's `rpi-rtc: setting system clock` line on 2026-12-19.
+  A power cut loses it.
+- **With no RTC time, systemd starts the clock from the mtime of
+  `/var/lib/systemd/timesync/clock`**, and under the overlay that file never changes on the card.
+  On 2026-12-19 its copy on the card, `/media/root-ro/var/lib/systemd/timesync/clock`, was dated
+  `2026-11-06 14:09`, the first boot. Every boot after a power cut therefore started on
+  2026-11-06.
+
+The journal of the boot pde saw showed the race, in seconds since boot:
+
+| Time | Event |
+| --- | --- |
+| 13.3 | `network-online.target`, Wi-Fi up |
+| 14.5 | Chromium starts, clock still on 2026-11-06 |
+| 34.0 | `systemd-timesyncd` first contacts an NTP server and corrects the clock |
+
+With the wait in the autostart line, the 2026-12-19 test boot synced at 66.8 seconds, and the
+last `timedatectl` call ran at about 67, judging by `systemd-timedated` idling out at 97.6.
+Chromium then held an established connection to `192.168.4.143:443`, the address
+`hass.ehlke.net` resolves to. That test was a soft reboot, so the clock was already right from the
+RTC. A cold boot after a power cut, the case that actually failed, has not been tested.
+
+Since the change was made with the overlay briefly off, the card's copy of the clock file now
+carries 2026-12-19. That shortens the gap after the next power cut. It does not fix anything,
+because the file freezes again with the overlay back on.
+
+Options considered:
+
+| Option | Verdict |
+| --- | --- |
+| Wait for NTP in the autostart line | Taken. One line, lives with the other line the rebuild has to restore, and works whatever the clock source. |
+| An RTC battery on the Pi 5's `BAT` connector | Worth adding, and not done yet. It keeps the clock through power cuts so the wait usually ends at once. It does not replace the wait, because a flat battery would bring the failure back. Raspberry Pi's battery charges only when a `config.txt` parameter enables trickle charging; that parameter has not been checked against the current documentation. |
+| Enable `systemd-time-wait-sync.service` and order `lightdm` after `time-sync.target` | Holds up the whole desktop, not just the browser, and spreads the fix over a systemd drop-in and a unit enablement instead of one line. |
+| Keep the overlay off for the clock file | Gives up the reason the overlay exists. |
+| Reload the page from a timer after boot | Works around the stuck error page without explaining it, and still shows the error for a while on every cold boot. |
 
 ## How the image was checked
 
@@ -387,7 +443,8 @@ it reached the card before the overlay existed.
 | "Your computer is not allowed" | The address matches but Home Assistant's trusted proxy setting has been widened to include it. See the reverse proxy section of [trusted-networks-auto-login.md](../auth/trusted-networks-auto-login.md). |
 | Desktop login screen | `do_boot_behaviour B4` did not run or ran before the rename. Check the cloud-init log. |
 | Raspberry Pi first-run wizard | The `users` section was not applied, so the rename and `cancel-rename` never ran. |
-| Desktop appears, no browser | The autostart file is missing, in the wrong user's home, or owned by root. Or the session is not labwc. |
+| Certificate or connection error on the dashboard after a power cut | The clock started from the frozen timestamp on the card and Chromium loaded the page before NTP synced. Check that the autostart line still carries the `NTPSynchronized` wait. See "The clock at boot". |
+| Desktop appears, no browser | The autostart file is missing, in the wrong user's home, or owned by root. Or the session is not labwc. For up to two minutes after login this is normal: the autostart line is waiting for NTP. |
 | A keyring password prompt | `--password-store=basic` is missing from the autostart line. |
 | Console login prompt, no desktop | Boot behaviour is set to console. |
 | No network on first boot, nothing configured | `network-config` did not match the network. With `optional: false` the boot waits for it before giving up. |
@@ -409,9 +466,18 @@ it reached the card before the overlay existed.
 
 ## Still open
 
-- **The image has never been booted.** Flash it, boot it, and confirm the dashboard comes up
-  after the first-boot reboot. Then confirm `office-display-power off` and `on` work over SSH and
-  `findmnt /` shows the overlay. Record the results here.
+- **The night schedule is unverified.** The image is booted, `findmnt /` showed the overlay on
+  2026-12-19, and the dashboard comes up. Nobody has yet run `office-display-power off` and `on`
+  over SSH or seen the panel switch off at 18:00.
+- **The NTP wait has not been tested from a cold boot.** The 2026-12-19 test was a soft reboot with
+  the clock already right. The real test is pulling the power, which pde has to do at the display.
+- **The boot now stalls for about 33 seconds** inside cloud-init's `ds-identify` generator, from
+  1.75 to 35.05 seconds in `/run/cloud-init/ds-identify.log`, on both boots after the 2026-12-19
+  change. The boot before it reached `systemd-timesyncd` at 2.6 seconds, so the stall is new.
+  `ds-identify` runs in 0.05 seconds by hand after boot. The one writable boot left a 2 GB
+  `/var/swap` on the card, created by `rpi-swap`, which is the leading suspect and is unconfirmed.
+  The stall delays the dashboard and breaks nothing.
+- **No RTC battery is fitted.** See "The clock at boot".
 - **`--password-store=basic` is unobserved.** It answers a keyring prompt that may or may not
   appear for a passwordless autologin user.
 - **RAM growth under the overlay is unmeasured.** If the display freezes after weeks of uptime, a
@@ -426,6 +492,8 @@ it reached the card before the overlay existed.
   and the fix belongs in the user-data.
 - **The power supply has not been checked.** The Pi 5 wants 5V at 5A, and undervoltage is a
   common cause of SD card corruption that the overlay would only partly mask.
+  `vcgencmd get_throttled` read `0x0` on 2026-12-19, so that boot had seen no undervoltage, which
+  is one boot and not a check of the supply.
 - **The previous install's resolution is unknown.** It was lower than 3840x2160, and that is all
   that is recorded. The scale factor of 2 was chosen by eye and may not match the old layout
   exactly.
