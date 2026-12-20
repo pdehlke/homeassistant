@@ -29,8 +29,9 @@ confirmed the panel works only when TLS 1.2 is allowed.
 
 Checked from the Mac on 2026-12-20, after the change: `hass.ehlke.net`, `mass.ehlke.net` and
 `jellyfin.ehlke.net` all complete a TLS 1.2 handshake, negotiating
-`ECDHE-ECDSA-AES128-GCM-SHA256`. TLS 1.2 is allowed on all three Caddy sites, not only on the one
-the panel uses. TLS 1.3 is still offered and is what modern clients negotiate.
+`ECDHE-ECDSA-AES128-GCM-SHA256`. TLS 1.2 is allowed globally, on all three Caddy sites, because
+the panel reaches Music Assistant and Jellyfin through Home Assistant as well (see below). TLS 1.3
+is still offered and is what modern clients negotiate.
 
 ## The firmware cannot be upgraded past this
 
@@ -64,9 +65,10 @@ over SSH, which takes 20 to 30 minutes.
 - **Upgrading the panel's firmware.** Nothing newer than the installed build is available, as
   above.
 - **Allowing TLS 1.2 on `hass.ehlke.net` only**, with a `tls { protocols tls1.2 tls1.3 }` block in
-  that one site, was proposed so the other sites would stay TLS 1.3 only. The live configuration
-  allows TLS 1.2 on all three sites instead. Why that was chosen over the per-site block is not
-  recorded.
+  that one site, was proposed so the other sites would stay TLS 1.3 only. It was rejected because
+  Home Assistant passes through to Music Assistant and Jellyfin. A page the panel loads from
+  `hass.ehlke.net` also pulls from `mass.ehlke.net` and `jellyfin.ehlke.net`, so those requests
+  would fail the same way. TLS 1.2 is allowed on all three sites on purpose.
 
 ## Not verified
 

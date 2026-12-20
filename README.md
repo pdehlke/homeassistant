@@ -672,8 +672,8 @@ Notes, planning, and specs for my Home Assistant buildout.
 
   Why Caddy has to keep accepting TLS 1.2: the Crestron TSW-1060 wall panel's browser cannot
   negotiate TLS 1.3, and no firmware newer than its 3.002.1071 is available. The syslog error
-  that settled it, the certificate-chain explanation it ruled out, the firmware search, and the
-  current state of all three Caddy sites.
+  that settled it, the certificate-chain explanation it ruled out, the firmware search, and why
+  TLS 1.2 is allowed on all three Caddy sites rather than only on Home Assistant's.
 
 ### Hardware
 
