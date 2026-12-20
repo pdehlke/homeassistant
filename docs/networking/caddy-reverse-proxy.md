@@ -103,6 +103,9 @@ Later the same day as the plain-HTTP migration above, Caddy's automatic HTTPS wa
 all three site addresses (`hass.ehlke.net`, `mass.ehlke.net`, `jellyfin.ehlke.net`), the
 possibility the ADR-0064 decision explicitly left open ("a single place to add TLS later").
 
+Caddy was later made TLS 1.3 only, and TLS 1.2 had to be allowed again on 2026-12-20 for the
+TSW-1060 wall panel. See [tsw-1060-needs-tls-1-2.md](./tsw-1060-needs-tls-1-2.md).
+
 - `https://hass.ehlke.net/` and `https://mass.ehlke.net/` both return `200` over TLS 1.3, HTTP/2,
   with a real publicly-trusted certificate: `subject: CN=hass.ehlke.net` (and the `mass` equivalent),
   `issuer: Let's Encrypt (CN=YE1)`, issued 2026-08-24, valid through 2026-11-22, the standard

@@ -668,6 +668,13 @@ Notes, planning, and specs for my Home Assistant buildout.
   same day. What was verified live, every doc/skill/homie-dashboard file it touched, and what's
   still open.
 
+- [tsw-1060-needs-tls-1-2.md](docs/networking/tsw-1060-needs-tls-1-2.md)
+
+  Why Caddy has to keep accepting TLS 1.2: the Crestron TSW-1060 wall panel's browser cannot
+  negotiate TLS 1.3, and no firmware newer than its 3.002.1071 is available. The syslog error
+  that settled it, the certificate-chain explanation it ruled out, the firmware search, and the
+  current state of all three Caddy sites.
+
 ### Hardware
 
 - [mac-mini-migration.md](docs/hardware/mac-mini-migration.md)
